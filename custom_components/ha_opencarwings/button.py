@@ -10,6 +10,7 @@ from homeassistant.components.button import ButtonEntity
 from typing import Any, List
 
 from . import DOMAIN
+from .sensor import OpenCarwingsCarEntity
 from .util import CarData, apply_command_result
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,19 +49,11 @@ def hass_client(hass, entry_id: str) -> ApiClient:
     """Helper to get the API client stored in hass.data."""
     return hass.data[DOMAIN][entry_id]["client"]
 
-class OpenCarwingsButton(ButtonEntity):
+class OpenCarwingsButton(OpenCarwingsCarEntity, ButtonEntity):
 
     def __init__(self, entry_id: str, car: CarData, coordinator=None) -> None:
-        self._entry_id = entry_id
-        self._car = car
-        self._vin = car.vin
+        super().__init__(coordinator, entry_id, car.vin, car)
         self._coordinator = coordinator
-
-
-
-    @property
-    def device_info(self) -> dict[str, Any]:
-        return self._car.car_model_data()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

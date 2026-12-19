@@ -10,6 +10,7 @@ from opencarwings_client import ApiClient, ApiCommandCreateRequest, CommandRespo
 from homeassistant.components.switch import SwitchEntity
 
 from . import DOMAIN
+from .sensor import OpenCarwingsCarEntity
 from .util import CarData, apply_command_result
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities = []
     for car in cars:
         if car.vin:
-            ent = CarACSwitch(entry.entry_id, car)
+            ent = CarACSwitch(entry.entry_id, car, data.get("coordinator"))
             # Tests call entity methods directly; set hass here for testability
             ent.hass = hass
             entities.append(ent)
@@ -30,13 +31,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(entities)
 
 
-class CarACSwitch(SwitchEntity):
+class CarACSwitch(OpenCarwingsCarEntity, SwitchEntity):
     """Represents the car A/C as a switch."""
 
-    def __init__(self, entry_id: str, car: CarData) -> None:
-        self._entry_id = entry_id
-        self._car = car
-        self._vin = car.vin
+    def __init__(self, entry_id: str, car: CarData, coordinator=None) -> None:
+        super().__init__(coordinator, entry_id, car.vin, car)
         # state: True = on, False = off (no real-time state unless refreshed)
         self._is_on = False
 
@@ -56,10 +55,6 @@ class CarACSwitch(SwitchEntity):
     def is_available(self) -> bool:
         car_data = self._car.get_latest_car()
         return car_data is not None and car_data.command_requested == False
-
-    @property
-    def device_info(self) -> dict[str, Any]:
-        return self._car.car_model_data()
 
     async def async_turn_on(self, **kwargs) -> None:
         """Turn A/C on by sending command_type 3 to `/api/command/{vin}/`."""

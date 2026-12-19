@@ -12,6 +12,7 @@ except Exception:  # pragma: no cover - tests running without hass stubs
         pass
 
 from . import DOMAIN
+from .sensor import OpenCarwingsCarEntity, _format_dt
 from .util import CarData
 
 
@@ -31,17 +32,17 @@ async def async_setup_entry(hass, entry, async_add_entities):
         cars = getattr(coordinator, "data", None) or cars
 
     # Only create trackers for cars with a VIN
-    entities = [CarTracker(entry.entry_id, car) for car in cars if car.vin]
+    entities = [CarTracker(entry.entry_id, car, coordinator) for car in cars if car.vin]
     # Tests call entity methods directly; set hass on the entities for testability
     for ent in entities:
         ent.hass = hass
     async_add_entities(entities)
 
-class CarTracker(TrackerEntity):
-    def __init__(self, entry_id: str, car: CarData) -> None:
-        self._entry_id = entry_id
-        self._car = car
-        self._vin = car.vin
+class CarTracker(OpenCarwingsCarEntity, TrackerEntity):
+    """GPS tracker; reads the car from the coordinator so it follows every refresh."""
+
+    def __init__(self, entry_id: str, car: CarData, coordinator=None) -> None:
+        super().__init__(coordinator, entry_id, car.vin, car)
 
     @property
     def name(self) -> str:
@@ -97,15 +98,14 @@ class CarTracker(TrackerEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # Expose VIN and basic car data so it's visible on the entity, and
-        # provide the raw last location under a single key for callers that
-        # want to inspect the original payload.
+        # Raw location payload (lat, lon, home) plus the time of the last fix,
+        # so a stale position is visible in Home Assistant.
         latest_car = self._car.get_latest_car()
-        if latest_car is not None:
-            return latest_car.location.to_dict()
-
-        return {}
-
-    @property
-    def device_info(self) -> dict[str, Any]:
-        return self._car.car_model_data()
+        location = getattr(latest_car, "location", None)
+        if location is None:
+            return {}
+        attrs = dict(location.to_dict())
+        last_updated = _format_dt(getattr(location, "last_updated", None))
+        if last_updated:
+            attrs["last_updated"] = last_updated
+        return attrs
