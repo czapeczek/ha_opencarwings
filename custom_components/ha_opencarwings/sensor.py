@@ -119,6 +119,11 @@ class OpenCarwingsCarEntity(CoordinatorEntity):
                     return c or CarData(self._vin)
         return self._seed_car or CarData(self._vin)
 
+    @property
+    def _car(self) -> CarData:
+        """Current CarData for this VIN (fresh from the coordinator when available)."""
+        return self._get_car()
+
     def _get_car_dict(self) -> dict:
         car_info = self._get_car().get_latest_car()
         if car_info is None:
